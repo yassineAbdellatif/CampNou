@@ -1,0 +1,30 @@
+﻿services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: campnou
+      POSTGRES_PASSWORD: campnou
+      POSTGRES_DB: campnou
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U campnou"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  api:
+    build: .
+    environment:
+      DATABASE_URL: postgresql://campnou:campnou@db:5432/campnou
+      PORT: "3000"
+    ports:
+      - "3000:3000"
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  pgdata:
