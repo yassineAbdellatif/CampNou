@@ -1,4 +1,4 @@
-﻿services:
+services:
   db:
     image: postgres:16
     environment:
@@ -6,7 +6,7 @@
       POSTGRES_PASSWORD: campnou
       POSTGRES_DB: campnou
     ports:
-      - "5432:5432"
+      - "5433:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
@@ -20,6 +20,9 @@
     environment:
       DATABASE_URL: postgresql://campnou:campnou@db:5432/campnou
       PORT: "3000"
+      FIREBASE_PROJECT_ID: ${FIREBASE_PROJECT_ID:-demo-campnou}
+      FIREBASE_AUTH_EMULATOR_HOST: ${FIREBASE_AUTH_EMULATOR_HOST:-}
+    command: sh -c "npx prisma migrate deploy && node dist/seed.js && node dist/server.js"
     ports:
       - "3000:3000"
     depends_on:
