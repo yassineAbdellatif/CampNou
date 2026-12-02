@@ -25,8 +25,24 @@ services:
     command: sh -c "npx prisma migrate deploy && node dist/seed.js && node dist/server.js"
     ports:
       - "3000:3000"
+    healthcheck:
+      test: ["CMD-SHELL", "node -e \"fetch('http://localhost:3000/health/readiness').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))\""]
+      interval: 10s
+      timeout: 3s
+      retries: 10
     depends_on:
       db:
+        condition: service_healthy
+
+  worker:
+    build: .
+    environment:
+      DATABASE_URL: postgresql://campnou:campnou@db:5432/campnou
+      EMAIL_API_URL: ${EMAIL_API_URL:-}
+      EMAIL_SIMULATE_FAILURE: ${EMAIL_SIMULATE_FAILURE:-0}
+    command: node dist/worker.js
+    depends_on:
+      api:
         condition: service_healthy
 
 volumes:

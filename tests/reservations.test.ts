@@ -2,6 +2,7 @@
 import request from "supertest";
 import { createApp } from "../src/app";
 import { prisma } from "../src/db";
+import { processOutboxBatch } from "../src/worker";
 
 // Needs a migrated PostgreSQL: set DATABASE_URL, run `npm run migrate`, then RUN_DB_TESTS=1 npm test.
 const describeDb = process.env.RUN_DB_TESTS ? describe : describe.skip;
@@ -62,5 +63,48 @@ describeDb("seat reservation (PostgreSQL)", () => {
     expect((await request(app).delete(`/reservations/${id}`).set(as(`${run}-evil`))).status).toBe(403);
     expect((await request(app).delete(`/reservations/${id}`).set(as(owner))).status).toBe(204);
     expect((await reserve(`${run}-next`, "S3")).status).toBe(201);
+  });
+});
+
+describeDb("purchase, tickets and email outbox (PostgreSQL)", () => {
+  const run = randomUUID().slice(0, 8);
+  let eventId: string;
+
+  beforeAll(async () => {
+    const stadium = await prisma.stadium.create({ data: { name: `P-${run}`, city: "Test" } });
+    const section = await prisma.section.create({ data: { name: "P", stadiumId: stadium.id } });
+    const seat = await prisma.seat.create({ data: { label: "P1", sectionId: section.id } });
+    const event = await prisma.event.create({ data: { name: "P", stadiumId: stadium.id, startsAt: new Date() } });
+    await prisma.eventSeat.create({ data: { eventId: event.id, seatId: seat.id } });
+    eventId = event.id;
+  });
+
+  afterAll(() => prisma.$disconnect());
+
+  it("purchases once, hides the ticket from others, and email failure keeps the ticket", async () => {
+    const owner = `${run}-o`;
+    const reserved = await request(app)
+      .post(`/events/${eventId}/reservations`)
+      .set(as(owner))
+      .set("Idempotency-Key", randomUUID())
+      .send({ seatId: "P1" });
+    const id = reserved.body.reservationId;
+
+    expect((await request(app).post(`/reservations/${id}/purchase`).set(as(`${run}-x`))).status).toBe(403);
+    const first = await request(app).post(`/reservations/${id}/purchase`).set(as(owner));
+    const retry = await request(app).post(`/reservations/${id}/purchase`).set(as(owner));
+    expect([first.status, retry.status]).toEqual([201, 200]);
+    expect(retry.body.ticketId).toBe(first.body.ticketId);
+
+    expect((await request(app).get("/users/me/tickets").set(as(owner))).body).toHaveLength(1);
+    expect((await request(app).get("/users/me/tickets").set(as(`${run}-x`))).body).toHaveLength(0);
+
+    await processOutboxBatch(async () => {
+      throw new Error(`down-${run}`);
+    }, 100);
+    const retried = await prisma.outboxEvent.findMany({ where: { lastError: `down-${run}` } });
+    expect(retried.length).toBeGreaterThan(0);
+    expect(retried.every((e) => e.status === "PENDING" && e.attempts === 1 && e.nextAttemptAt > new Date())).toBe(true);
+    expect((await request(app).get("/users/me/tickets").set(as(owner))).body).toHaveLength(1);
   });
 });

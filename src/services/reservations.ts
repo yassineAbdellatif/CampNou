@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { Prisma } from "@prisma/client";
 import { prisma } from "../db";
 import { HttpError, isUuid } from "../errors";
+import { currentCorrelationId } from "../logger";
 
 export const HOLD_MINUTES = Number(process.env.HOLD_MINUTES ?? 10);
 
@@ -84,6 +85,13 @@ export async function reserveSeat(args: {
       status: "RESERVED",
       expiresAt: expiresAt.toISOString(),
     };
+    await tx.outboxEvent.create({
+      data: {
+        type: "RESERVATION_CREATED",
+        payload: { userId, reservationId: reservation.id, seatId: seatLabel, expiresAt: body.expiresAt },
+        correlationId: currentCorrelationId(),
+      },
+    });
     await tx.idempotencyKey.update({
       where: { userId_key: { userId, key: idempotencyKey } },
       data: { responseStatus: 201, responseBody: body },

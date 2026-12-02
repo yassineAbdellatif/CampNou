@@ -10,11 +10,15 @@ docker compose up --build   # api + postgres; migrates and seeds automatically
 
 Without Docker: copy `.env.example` to `.env`, then `npm run migrate && npm run seed && npm run dev`.
 
-Endpoints so far: `GET /events`, `GET /events/:id/seats`, `POST /events/:id/reservations`,
-`DELETE /reservations/:id`, `POST /admin/events`, `GET /health/liveness|readiness`.
+Endpoints: `GET /events`, `GET /events/:id/seats`, `POST /events/:id/reservations`,
+`DELETE /reservations/:id`, `POST /reservations/:id/purchase`, `GET /users/me/tickets`,
+`POST /admin/events`, `GET /health/liveness|readiness`. Swagger UI at `/docs`, spec at `/openapi.json`.
 
-Tests: `npm test`. Database tests (concurrency, idempotency, ownership): `RUN_DB_TESTS=1 npm test`
-with `DATABASE_URL` pointing at a migrated database.
+Reservations and purchases write an outbox row in the same transaction; `src/worker.ts` (the `worker`
+compose service, or `npx tsx src/worker.ts`) sends emails with exponential backoff and marks them
+`FAILED_PERMANENTLY` after `EMAIL_MAX_ATTEMPTS`. Set `EMAIL_API_URL` for a real provider and
+`EMAIL_SIMULATE_FAILURE=1` to demo an outage. Logs are JSON with a `correlationId` (`X-Correlation-Id`).
 
-## TODO
-Purchase + tickets, email outbox worker with retry/backoff, JSON logging with correlationId, OpenAPI/Swagger.
+Tests: `npm test`. Database tests (concurrency, idempotency, ownership, purchase, outbox retry):
+`RUN_DB_TESTS=1 npm test` with `DATABASE_URL` pointing at a migrated database.
+

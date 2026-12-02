@@ -2,13 +2,23 @@ import express, { NextFunction, Request, Response } from "express";
 import { requireAdmin, requireAuth, TokenVerifier } from "./auth";
 import { prisma } from "./db";
 import { HttpError, isUuid } from "./errors";
+import swaggerUi from "swagger-ui-express";
+import { correlationMiddleware, logger } from "./logger";
+import { openApiSpec } from "./openapi";
+import { listTickets, purchaseReservation } from "./services/purchases";
 import { cancelReservation, reserveSeat } from "./services/reservations";
 
 // The token verifier is injected so tests can use a fake one instead of Firebase.
 export function createApp(verifyToken: TokenVerifier) {
   const app = express();
   const auth = requireAuth(verifyToken);
+  app.use(correlationMiddleware);
   app.use(express.json());
+
+  app.get("/openapi.json", (_req, res) => {
+    res.json(openApiSpec);
+  });
+  app.use("/docs", swaggerUi.serve, swaggerUi.setup(openApiSpec));
 
   app.get("/health/liveness", (_req, res) => {
     res.json({ status: "ok" });
@@ -74,6 +84,15 @@ export function createApp(verifyToken: TokenVerifier) {
     res.status(204).end();
   });
 
+  app.post("/reservations/:reservationId/purchase", auth, async (req, res) => {
+    const result = await purchaseReservation(req.params.reservationId as string, req.user!.id);
+    res.status(result.status).json(result.body);
+  });
+
+  app.get("/users/me/tickets", auth, async (req, res) => {
+    res.json(await listTickets(req.user!.id));
+  });
+
   // Admin only: create an event and open every seat of the stadium for it.
   app.post("/admin/events", auth, requireAdmin, async (req, res) => {
     const { stadiumId, name, startsAt } = req.body ?? {};
@@ -103,7 +122,7 @@ export function createApp(verifyToken: TokenVerifier) {
       res.status(err.status).json({ error: err.message });
       return;
     }
-    console.error("unhandled error", err);
+    logger.error("unhandled error", { error: err instanceof Error ? err.stack : String(err) });
     res.status(500).json({ error: "Internal server error" });
   });
 
