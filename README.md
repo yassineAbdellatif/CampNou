@@ -21,5 +21,5 @@ compose service, or `npx tsx src/worker.ts`) sends emails with exponential backo
 `EMAIL_SIMULATE_FAILURE=1` to demo an outage. Logs are JSON with a `correlationId` (`X-Correlation-Id`).
 
 Tests: `npm test`. Database tests (concurrency, idempotency, ownership, purchase, outbox retry):
-`RUN_DB_TESTS=1 npm test` with `DATABASE_URL` pointing at a migrated database.
+`RUN_DB_TESTS=1 npm test` with `DATABASE_URL` pointing at a migrated database (stop the `worker` container first, or it will consume the outbox rows the retry test checks).
 
