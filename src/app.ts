@@ -1,3 +1,4 @@
+import path from "node:path";
 import express, { NextFunction, Request, Response } from "express";
 import { requireAdmin, requireAuth, TokenVerifier } from "./auth";
 import { prisma } from "./db";
@@ -14,6 +15,8 @@ export function createApp(verifyToken: TokenVerifier) {
   const auth = requireAuth(verifyToken);
   app.use(correlationMiddleware);
   app.use(express.json());
+
+  app.use(express.static(path.join(__dirname, "..", "public")));
 
   app.get("/openapi.json", (_req, res) => {
     res.json(openApiSpec);
@@ -91,6 +94,29 @@ export function createApp(verifyToken: TokenVerifier) {
 
   app.get("/users/me/tickets", auth, async (req, res) => {
     res.json(await listTickets(req.user!.id));
+  });
+
+  // Admin only: create a stadium with its sections and seats, e.g.
+  // { name, city, sections: [{ name: "A", seats: ["A1", "A2"] }] }
+  app.post("/admin/stadiums", auth, requireAdmin, async (req, res) => {
+    const { name, city, sections } = req.body ?? {};
+    const valid =
+      typeof name === "string" && name && typeof city === "string" && city && Array.isArray(sections) &&
+      sections.every((s) => typeof s?.name === "string" && Array.isArray(s.seats) && s.seats.every((l: unknown) => typeof l === "string" && l));
+    if (!valid) throw new HttpError(422, "name, city and sections[{name, seats[]}] are required");
+    const stadium = await prisma.stadium.create({
+      data: {
+        name,
+        city,
+        sections: {
+          create: sections.map((s: { name: string; seats: string[] }) => ({
+            name: s.name,
+            seats: { create: s.seats.map((label) => ({ label })) },
+          })),
+        },
+      },
+    });
+    res.status(201).json(stadium);
   });
 
   // Admin only: create an event and open every seat of the stadium for it.

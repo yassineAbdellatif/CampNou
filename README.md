@@ -12,7 +12,8 @@ Without Docker: copy `.env.example` to `.env`, then `npm run migrate && npm run 
 
 Endpoints: `GET /events`, `GET /events/:id/seats`, `POST /events/:id/reservations`,
 `DELETE /reservations/:id`, `POST /reservations/:id/purchase`, `GET /users/me/tickets`,
-`POST /admin/events`, `GET /health/liveness|readiness`. Swagger UI at `/docs`, spec at `/openapi.json`.
+`POST /admin/events`, `POST /admin/stadiums`, `GET /health/liveness|readiness`. Swagger UI at `/docs`, spec at `/openapi.json`,
+demo client at `/`.
 
 Reservations and purchases write an outbox row in the same transaction; `src/worker.ts` (the `worker`
 compose service, or `npx tsx src/worker.ts`) sends emails with exponential backoff and marks them

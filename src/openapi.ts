@@ -95,6 +95,9 @@ export const openApiSpec = {
     "/users/me/tickets": {
       get: { summary: "Tickets of the authenticated user", security: bearer, responses: { "200": { description: "Tickets" }, "401": err("Not authenticated") } },
     },
+    "/admin/stadiums": {
+      post: { summary: "Create a stadium with sections and seats (admin)", security: bearer, responses: { "201": { description: "Created" }, "403": err("Admin only"), "422": err("Invalid body") } },
+    },
     "/admin/events": {
       post: { summary: "Create an event (admin)", security: bearer, responses: { "201": { description: "Created" }, "403": err("Admin only"), "422": err("Invalid body") } },
     },

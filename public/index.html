@@ -1,0 +1,56 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>CampNou Pass demo</title>
+  <style>
+    body { font-family: sans-serif; max-width: 800px; margin: 1rem auto; }
+    .seat { display: inline-block; margin: 2px; padding: 6px 10px; border: 1px solid #999; cursor: pointer; }
+    .AVAILABLE { background: #c8f7c8; } .RESERVED { background: #fde9a8; } .SOLD { background: #f5b5b5; }
+    pre { background: #eee; padding: 8px; max-height: 240px; overflow: auto; }
+  </style>
+</head>
+<body>
+  <h1>CampNou Pass (test client)</h1>
+  <p>Paste a Firebase ID token:</p>
+  <input id="token" size="80" placeholder="ID token">
+  <h3>Events</h3><div id="events"></div>
+  <h3>Seats (click one to reserve)</h3><div id="seats"></div>
+  <button onclick="race()">Race: reserve the last clicked seat 5 times at once</button>
+  <button onclick="tickets()">My tickets</button>
+  <pre id="out"></pre>
+<script>
+let eventId = null, seat = null;
+const out = (x) => document.getElementById("out").textContent = JSON.stringify(x, null, 2);
+const hdr = (extra = {}) => ({ "Content-Type": "application/json", Authorization: "Bearer " + document.getElementById("token").value.trim(), ...extra });
+const api = async (url, opts) => { const r = await fetch(url, opts); const t = await r.text(); return { status: r.status, body: t ? JSON.parse(t) : null }; };
+
+async function loadEvents() {
+  const r = await api("/events");
+  const el = document.getElementById("events");
+  el.innerHTML = "";
+  r.body.forEach((e) => { const b = document.createElement("button"); b.textContent = e.name; b.onclick = () => loadSeats(e.id); el.append(b); });
+}
+async function loadSeats(id) {
+  eventId = id;
+  const r = await api(`/events/${id}/seats`);
+  const el = document.getElementById("seats");
+  el.innerHTML = "";
+  r.body.forEach((s) => {
+    const d = document.createElement("span");
+    d.className = "seat " + s.status; d.textContent = s.seatId;
+    d.onclick = () => { seat = s.seatId; reserve(); };
+    el.append(d);
+  });
+}
+const reserveReq = () => api(`/events/${eventId}/reservations`, { method: "POST", headers: hdr({ "Idempotency-Key": crypto.randomUUID() }), body: JSON.stringify({ seatId: seat }) });
+async function reserve() {
+  const r = await reserveReq(); out(r); loadSeats(eventId);
+  if (r.status === 201 && confirm("Reserved. Purchase now?")) { out(await api(`/reservations/${r.body.reservationId}/purchase`, { method: "POST", headers: hdr() })); loadSeats(eventId); }
+}
+async function race() { out((await Promise.all([1, 2, 3, 4, 5].map(reserveReq))).map((r) => r.status)); loadSeats(eventId); }
+async function tickets() { out(await api("/users/me/tickets", { headers: hdr() })); }
+loadEvents();
+</script>
+</body>
+</html>
