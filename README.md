@@ -1,14 +1,28 @@
 ﻿# CampNou Pass
 
-SOEN 387 project: ticket reservation backend (TypeScript, Express, PostgreSQL, Prisma, Firebase Auth, Docker).
+**Company:** CampNou Pass. **Founder:** Yassine Abdellatif. **Course:** SOEN 387, Fall 2026, Section F.
+
+Ticket reservation and ticketing backend. **Stack:** TypeScript, Node.js/Express, PostgreSQL, Prisma, Firebase Auth, Docker Compose, OpenAPI/Swagger, Jest/Supertest.
+
+**Features:** event and seat browsing, idempotent seat reservation protected by row-level locking, retry-safe purchase and tickets,
+per-user authorization, admin stadium/event creation, email notifications through an outbox + background worker with retry/backoff,
+health checks, JSON logs with a correlation id, OpenAPI contract with a conformance test, and a small test web client.
+
+**Layers:** `src/app.ts` (interface: routes only), `src/services/*` (domain rules and transactions), `src/db.ts` + Prisma (data source).
 
 ## Run
 
 ```bash
-docker compose up --build   # api + postgres; migrates and seeds automatically
+docker compose up --build   # api + postgres + worker; migrates and seeds automatically
 ```
 
+Then open http://localhost:3000/ (test client) or http://localhost:3000/docs (Swagger).
 Without Docker: copy `.env.example` to `.env`, then `npm run migrate && npm run seed && npm run dev`.
+Authentication uses Firebase ID tokens (set `FIREBASE_PROJECT_ID`; no secrets are stored in the code).
+
+Concurrency/security demo against the running stack: `$env:FIREBASE_API_KEY="<web api key>"; .\scripts\demo.ps1`.
+
+Contract history: v0.2.0 added `eventId` to the reservation response (backward compatible).
 
 Endpoints: `GET /events`, `GET /events/:id/seats`, `POST /events/:id/reservations`,
 `DELETE /reservations/:id`, `POST /reservations/:id/purchase`, `GET /users/me/tickets`,

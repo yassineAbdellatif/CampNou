@@ -7,15 +7,41 @@ const uuidParam = (name: string) => ({ name, in: "path", required: true, schema:
 
 export const openApiSpec = {
   openapi: "3.0.3",
-  info: { title: "CampNou Pass API", version: "0.1.0" },
+  info: { title: "CampNou Pass API", version: "0.2.0" },
   components: {
     securitySchemes: { bearerAuth: { type: "http", scheme: "bearer", bearerFormat: "JWT" } },
     schemas: {
-      Error: { type: "object", properties: { error: { type: "string" } } },
+      Error: { type: "object", required: ["error"], properties: { error: { type: "string" } } },
+      Event: {
+        type: "object",
+        required: ["id", "name", "startsAt", "stadium"],
+        properties: {
+          id: { type: "string", format: "uuid" },
+          name: { type: "string" },
+          startsAt: { type: "string", format: "date-time" },
+          stadium: {
+            type: "object",
+            required: ["name", "city"],
+            properties: { name: { type: "string" }, city: { type: "string" } },
+          },
+        },
+      },
+      Seat: {
+        type: "object",
+        required: ["seatId", "section", "status"],
+        properties: {
+          seatId: { type: "string" },
+          section: { type: "string" },
+          status: { type: "string", enum: ["AVAILABLE", "RESERVED", "SOLD"] },
+        },
+      },
+      // v0.2.0 added the optional-for-clients "eventId" field (backward-compatible change).
       Reservation: {
         type: "object",
+        required: ["reservationId", "userId", "seatId", "status", "expiresAt"],
         properties: {
           reservationId: { type: "string", format: "uuid" },
+          eventId: { type: "string", format: "uuid" },
           userId: { type: "string", format: "uuid" },
           seatId: { type: "string", example: "A12" },
           status: { type: "string", example: "RESERVED" },
@@ -24,6 +50,7 @@ export const openApiSpec = {
       },
       Ticket: {
         type: "object",
+        required: ["ticketId", "reservationId", "issuedAt"],
         properties: {
           ticketId: { type: "string", format: "uuid" },
           reservationId: { type: "string", format: "uuid" },
@@ -33,12 +60,28 @@ export const openApiSpec = {
     },
   },
   paths: {
-    "/events": { get: { summary: "List events", responses: { "200": { description: "Events" } } } },
+    "/events": {
+      get: {
+        summary: "List events",
+        responses: {
+          "200": {
+            description: "Events",
+            content: { "application/json": { schema: { type: "array", items: { $ref: "#/components/schemas/Event" } } } },
+          },
+        },
+      },
+    },
     "/events/{eventId}/seats": {
       get: {
         summary: "Seats of an event with availability",
         parameters: [uuidParam("eventId")],
-        responses: { "200": { description: "Seats" }, "404": err("Event not found") },
+        responses: {
+          "200": {
+            description: "Seats",
+            content: { "application/json": { schema: { type: "array", items: { $ref: "#/components/schemas/Seat" } } } },
+          },
+          "404": err("Event not found"),
+        },
       },
     },
     "/events/{eventId}/reservations": {

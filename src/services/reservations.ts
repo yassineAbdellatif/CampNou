@@ -80,6 +80,7 @@ export async function reserveSeat(args: {
 
     const body = {
       reservationId: reservation.id,
+      eventId, // added in API v0.2.0 (backward compatible: existing clients ignore it)
       userId,
       seatId: seatLabel,
       status: "RESERVED",
